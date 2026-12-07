@@ -1,7 +1,8 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.pool import NullPool
 
-from .config import settings
+from .config import ON_VERCEL, settings
 
 
 class Base(DeclarativeBase):
@@ -9,7 +10,12 @@ class Base(DeclarativeBase):
 
 
 def make_engine(url: str):
-    kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {"pool_pre_ping": True}
+    if url.startswith("sqlite"):
+        kwargs = {"connect_args": {"check_same_thread": False}}
+    elif ON_VERCEL:
+        kwargs = {"poolclass": NullPool}  # serverless: don't keep connections between invocations
+    else:
+        kwargs = {"pool_pre_ping": True}
     return create_engine(url, **kwargs)
 
 

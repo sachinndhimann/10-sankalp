@@ -60,13 +60,24 @@ The app uses [Google Identity Services](https://developers.google.com/identity/g
 |---|---|---|
 | `GOOGLE_CLIENT_ID` | (empty) | OAuth Web client ID. Without it the Google button is hidden. |
 | `SECRET_KEY` | `dev-only-change-me` | Signs session cookies. Set a long random value in production. |
-| `DATABASE_URL` | `sqlite:///backend/sankalp.db` | Any SQLAlchemy URL. Postgres: `postgresql+psycopg://user:pass@host/db` (install `psycopg[binary]`). |
-| `COOKIE_SECURE` | `0` | Set to `1` when served over HTTPS. |
+| `DATABASE_URL` | `sqlite:///backend/sankalp.db` | Any SQLAlchemy URL. Plain `postgres://…` URLs from hosted Postgres are accepted as they are. `POSTGRES_URL` also works. |
+| `COOKIE_SECURE` | `0` (`1` on Vercel) | Set to `1` when served over HTTPS. |
 | `ALLOW_DEV_LOGIN` | `0` | Email-only sign-in for local development. |
 | `SESSION_DAYS` | `30` | How long a sign-in lasts. |
 | `FRONTEND_DIR` | `../frontend` | Where the static frontend lives. |
 
 Tables are created on startup. There are no migrations yet; add Alembic before changing the schema on a database with real data.
+
+## Deploy to Vercel
+
+The repo is ready for Vercel's Python runtime: `pyproject.toml` points Vercel at the FastAPI app (`backend/app/main.py`), which also serves the frontend, and `vercel.json` sets the function's time limit and stops API responses being cached.
+
+1. In Vercel, **Add New → Project** and import `sachinndhimann/10-sankalp`. Leave the framework and root directory as detected.
+2. Add a Postgres database: **Storage → Marketplace → Neon** (or any Postgres) and connect it to the project. It sets `DATABASE_URL` for you. Vercel's own disk is temporary, so without a database your data would vanish.
+3. Under **Settings → Environment Variables** add `GOOGLE_CLIENT_ID` and `SECRET_KEY` (a long random string). `COOKIE_SECURE` turns on by itself on Vercel.
+4. Deploy, then add your Vercel address (for example `https://10-sankalp.vercel.app`) to **Authorized JavaScript origins** on your Google OAuth client.
+
+Or from your machine: `npm i -g vercel`, then `vercel` in the repo root, and `vercel --prod` when it looks right.
 
 ## Run with Docker
 

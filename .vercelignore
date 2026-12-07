@@ -1,0 +1,5 @@
+docs/
+backend/tests/
+.github/
+*.db
+.venv/
