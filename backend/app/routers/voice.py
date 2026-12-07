@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from .. import llm, services
+from .. import entitlements, llm, services
 from ..auth import current_user
 from ..db import get_db
 from ..models import User
@@ -75,8 +75,18 @@ def llm_parse(user_id: int, text: str, date: str, lang: str) -> VoiceProposal | 
 
 
 @router.post("/parse", response_model=VoiceProposal)
-def parse(body: VoiceParseIn, user: User = Depends(current_user)):
-    return llm_parse(user.id, body.text, body.date, body.lang) or basic_parse(body.text, body.date)
+def parse(body: VoiceParseIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """AI reading while the person's daily allowance lasts (a few a day on Free, many on Pro), simple rules after that."""
+    if llm.available():
+        if entitlements.ai_take(db, user, services.today_for(db, user)):
+            p = llm_parse(user.id, body.text, body.date, body.lang)
+            if p:
+                return p
+        else:
+            p = basic_parse(body.text, body.date)
+            p.notice = "ai_limit"
+            return p
+    return basic_parse(body.text, body.date)
 
 
 @router.post("/commit")

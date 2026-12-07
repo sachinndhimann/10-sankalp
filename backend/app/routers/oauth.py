@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import auth
+from .. import auth, entitlements
 from ..config import settings
 from ..db import get_db
 from ..models import OAuthClient, OAuthCode, OAuthGrant, User
@@ -135,6 +135,9 @@ def authorize(request: Request, response_type: str = "", client_id: str = "", re
         user = auth.cookie_user(request, db)
     except HTTPException:  # not signed in: sign in with the app, then come back here
         return RedirectResponse("/?next=" + quote(request.url.path + "?" + request.url.query, safe=""), status_code=302, headers={"Cache-Control": "no-store"})
+    if not entitlements.has_pro(db, user):
+        return _page("Pro needed", f"""<h1>Ten Sankalps Pro needed</h1><p>Connecting AI tools such as {html.escape(client.name)} is a Pro feature.</p>
+<p><a href="/#pro"><button class="a">See Pro plans</button></a></p><p class="m">After upgrading, start the connection again from {html.escape(client.name)}.</p>""")
     txn = _txn.dumps({"c": client_id, "r": redirect_uri, "ch": code_challenge, "s": state, "u": user.id})
     return _page("Connect to Ten Sankalps", f"""<h1>Connect {html.escape(client.name)}?</h1>
 <p class="m">Signed in as <b>{html.escape(user.email)}</b></p>

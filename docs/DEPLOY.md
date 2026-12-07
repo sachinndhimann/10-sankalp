@@ -45,6 +45,21 @@ If `database` is `false`, `DATABASE_URL` is missing or wrong. Redeploy after cha
 Nothing to configure. In Claude.ai: Settings → Connectors → Add custom connector → `https://YOUR-APP/api/mcp` → sign in with Google when asked and press Allow. Disconnect any time under More → AI tools → Connected apps.
 If you use a custom domain behind a proxy, set `PUBLIC_URL` to the public address so the OAuth links are right.
 
+## 7. Optional: paid plans (Razorpay)
+
+Until this is done, the app is fully free and nothing is gated.
+
+1. **You:** create a Razorpay account and finish KYC. Work in **Test mode** first.
+2. **You:** Razorpay Dashboard → Account & Settings → API keys → generate keys. Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` on Vercel.
+3. Create the subscription plans (once per mode): `cd backend && RAZORPAY_KEY_ID=... RAZORPAY_KEY_SECRET=... python -m scripts.razorpay_setup`. It prints `RAZORPAY_PLAN_MONTHLY` and `RAZORPAY_PLAN_YEARLY`; set them on Vercel. (Or create the two plans by hand in the dashboard under Subscriptions → Plans, with the same prices as `PRICE_MONTHLY` and `PRICE_YEARLY`.) **You** must also have Subscriptions enabled on your account; if the script says it is not enabled, ask Razorpay support to activate it.
+4. **You:** Dashboard → Account & Settings → Webhooks → Add: URL `https://YOUR-APP/api/billing/webhook`, set a secret (any long random string, copy it into Vercel as `RAZORPAY_WEBHOOK_SECRET`), and tick: `subscription.activated`, `subscription.charged`, `subscription.halted`, `subscription.cancelled`, `subscription.completed`, `subscription.pending`, `subscription.paused`, `subscription.resumed`, `subscription.updated`, `order.paid`, `refund.processed`.
+5. Optionally set `PRICE_LIFETIME` (default ₹2,999) and `FREE_AI_DAILY` (default 3). Put your own email in `PRO_EMAILS` so you always have Pro.
+6. Redeploy. `/api/status` should now show `"billing": true` and `"razorpay_plans": true`.
+7. Test with Razorpay's test cards/UPI (`success@razorpay` for UPI) on the Pro screen: pick a plan, pay, and the app should show Pro straight away; the webhook then keeps it in step. Check Dashboard → Webhooks → recent deliveries show 200.
+8. Switch to **Live mode**: generate live keys, run the plan script again with live keys, create the webhook again in live mode, and replace all the Razorpay env vars on Vercel.
+
+Things to know: UPI AutoPay mandates have per-charge limits (₹15,000 without extra authentication), which these prices are far below. Razorpay charges its own fees on each payment. You are responsible for GST, invoicing and a refund policy; the app does not issue invoices.
+
 ## Environment variables at a glance
 
 | Variable | Needed for | Required |
@@ -57,3 +72,8 @@ If you use a custom domain behind a proxy, set `PUBLIC_URL` to the public addres
 | `CRON_SECRET` | Protects the reminder job (also a GitHub secret) | for push |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Email fallback | no |
 | `PUBLIC_URL` | Only behind a custom proxy | no |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Paid plans (all three together) | for payments |
+| `RAZORPAY_PLAN_MONTHLY`, `RAZORPAY_PLAN_YEARLY` | Subscription plan ids | for subscriptions |
+| `PRICE_MONTHLY`, `PRICE_YEARLY`, `PRICE_LIFETIME` | Prices shown (rupees) | no (149, 999, 2999) |
+| `FREE_AI_DAILY` | Free AI readings per day | no (3) |
+| `PRO_EMAILS` | Emails that always have Pro | no |

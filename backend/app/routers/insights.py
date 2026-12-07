@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import auth, llm, services
+from .. import auth, entitlements, llm, services
 from ..db import get_db
 from ..models import ApiToken, Checkin, Reflection, Shield, User, WisdomLine
 from ..sankalps import SANKALPS
@@ -48,10 +48,12 @@ def reflection(period: str = Query("week", pattern="^(week|month)$"), end: DateS
         end, key = min(stop, end), end[:7]
     saved = db.scalar(select(Reflection).where(Reflection.user_id == user.id, Reflection.kind == period, Reflection.key == key, Reflection.lang == lang))
     if saved and not refresh:
-        return {"period": period, "start": start, "end": end, "text": saved.text, "engine": saved.engine, "saved": True}
+        return {"period": period, "start": start, "end": end, "text": saved.text, "engine": saved.engine, "saved": True, "ai_locked": saved.engine == "basic" and llm.available() and not entitlements.has_pro(db, user)}
     st = services.window_stats(db, user.id, start, end)
-    text = None
-    if st["kept_total"] or st["diary"]:
+    text, ai_locked = None, False
+    if llm.available() and not entitlements.has_pro(db, user):
+        ai_locked = True  # Free gets the built-in summary; the AI reflection is a Pro feature
+    elif (st["kept_total"] or st["diary"]) and llm.available() and entitlements.ai_take(db, user, services.today_for(db, user)):
         text = llm.complete(user.id, REFLECT_SYSTEM.format(period=period, language="Hindi" if lang == "hi" else "English"), str({k: v for k, v in st.items() if k != "possible"}), max_tokens=500)
     eng = "llm" if text else "basic"
     text = text or basic_reflection(st, lang, period)
@@ -60,7 +62,7 @@ def reflection(period: str = Query("week", pattern="^(week|month)$"), end: DateS
     else:
         db.add(Reflection(user_id=user.id, kind=period, key=key, lang=lang, text=text, engine=eng))
     db.commit()
-    return {"period": period, "start": start, "end": end, "text": text, "engine": eng, "saved": False}
+    return {"period": period, "start": start, "end": end, "text": text, "engine": eng, "saved": False, "ai_locked": ai_locked}
 
 
 @router.get("/recap/{month}")
@@ -69,7 +71,7 @@ def recap(month: MonthStr, user: User = Depends(auth.current_user), db: Session 
 
 
 @router.get("/year/{year}")
-def year(year: int, user: User = Depends(auth.current_user), db: Session = Depends(get_db)):
+def year(year: int, user: User = Depends(entitlements.require_pro("year_card")), db: Session = Depends(get_db)):
     if not 2000 <= year <= 2200:
         raise HTTPException(422, "Bad year")
     return services.year_review(db, user.id, year)
@@ -171,7 +173,7 @@ def list_tokens(user: User = Depends(auth.cookie_user), db: Session = Depends(ge
 
 
 @router.post("/tokens", status_code=201)
-def create_token(body: TokenIn, user: User = Depends(auth.cookie_user), db: Session = Depends(get_db)):
+def create_token(body: TokenIn, user: User = Depends(entitlements.require_pro("ai_tools", cookie_only=True)), db: Session = Depends(get_db)):
     """Create a personal access token. The full token is returned once and never stored."""
     if len(db.scalars(select(ApiToken.id).where(ApiToken.user_id == user.id)).all()) >= 10:
         raise HTTPException(400, "Up to 10 tokens. Delete one first.")
