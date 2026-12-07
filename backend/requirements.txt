@@ -1,0 +1,7 @@
+fastapi==0.165.2
+uvicorn[standard]==0.54.0
+SQLAlchemy==2.1.10
+pydantic==2.13.5
+google-auth==2.63.3
+requests==2.34.2
+itsdangerous==2.2.0
