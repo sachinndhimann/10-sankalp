@@ -66,7 +66,7 @@ The app uses [Google Identity Services](https://developers.google.com/identity/g
 | `SESSION_DAYS` | `30` | How long a sign-in lasts. |
 | `FRONTEND_DIR` | `../frontend` | Where the static frontend lives. |
 
-Tables are created on startup. There are no migrations yet; add Alembic before changing the schema on a database with real data.
+Tables are created on startup. To set up a new database ahead of time, run `DATABASE_URL='postgresql://...' python -m scripts.init_db` from `backend/`; it's safe to run again. There are no migrations yet; add Alembic before changing the schema on a database with real data.
 
 ## Deploy to Vercel
 
