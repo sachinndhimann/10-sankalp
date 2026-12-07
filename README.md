@@ -25,6 +25,13 @@ The ten sankalps:
 9. Care for nature and living beings
 10. Help needy children grow
 
+Beyond the ten-sankalp basics:
+
+- **Voice log** (mic button on every screen): speak (browser speech input, English or Hindi) or paste text from a dictation app such as Wispr. The server turns it into check-ins, pages/minutes, expenses, diary text and wisdom lines. You review and edit everything before it is saved.
+- **More** page: a daily wisdom line, AI **reflection** on your week or month, **monthly recap** (food added/cut vs last month, travel and giving tallies, pages read), **wisdom journal** (a line from your reading; it resurfaces as the daily line), a weekly **streak shield**, a **year-in-review** share card (PNG), **reminders**, a **flower theme** (classic gold by default, or seasonal), and **AI tools**.
+- **MCP server** at `/api/mcp` so Claude and other AI tools can read progress and log check-ins, expenses, diary and wisdom lines as you.
+- **Responsive and installable**: phone column as in the mockup, a side rail and two-column Today on desktop and tablet, and a PWA you can add to your home screen (works offline for the shell; your data always comes from the server).
+
 Screens: **Today** (flower, streak, the ten sankalps with notes), **Diary**, **Expenses** (monthly total and categories), **Notes** (everything logged, filterable) and **Progress** (30-day grid, streaks, backup and restore, sign out).
 
 ## Run it locally
@@ -64,9 +71,12 @@ The app uses [Google Identity Services](https://developers.google.com/identity/g
 | `COOKIE_SECURE` | `0` (`1` on Vercel) | Set to `1` when served over HTTPS. |
 | `ALLOW_DEV_LOGIN` | `0` | Email-only sign-in for local development. |
 | `SESSION_DAYS` | `30` | How long a sign-in lasts. |
+| `ANTHROPIC_API_KEY` | (empty) | Turns on the AI for voice parsing and reflections. Without it, simple built-in rules are used and everything still works. |
+| `LLM_MODEL` | `claude-haiku-5-5` | Which Claude model to call. |
+| `LLM_DAILY_LIMIT` | `60` | AI calls per user per day (counted per server process, a soft guard against runaway cost). |
 | `FRONTEND_DIR` | `../frontend` | Where the static frontend lives. |
 
-Tables are created on startup. There are no migrations yet; add Alembic before changing the schema on a database with real data.
+Tables are created on startup, and new tables are added to an existing database automatically. Existing tables are never altered: there are no migrations yet, so add Alembic before changing a table that holds real data.
 
 ## Deploy to Vercel
 
@@ -128,8 +138,47 @@ All endpoints except `/api/health` and `/api/auth/*` need a signed-in session.
 | GET | `/api/backup` | All your data as JSON |
 | POST | `/api/backup/restore` | Merge a backup into your account |
 
+Added in 1.1 (all need sign-in; the MCP endpoint needs a bearer token):
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/voice/parse` | `{text, date, lang}` → a proposal (check-ins, expenses, diary, wisdom, food). Saves nothing. |
+| POST | `/api/voice/commit` | Save a proposal as edited. Diary text and notes are appended, never overwritten. |
+| GET | `/api/reflection?period=week\|month&end=&lang=` | AI (or basic) reflection, saved after the first call; `refresh=true` rewrites |
+| GET | `/api/recap/{YYYY-MM}` | Food add/cut vs last month, travel and giving tallies, pages, spending |
+| GET | `/api/year/{year}` | Totals, best streak, per-month counts for the share card |
+| GET/POST/DELETE | `/api/wisdom`, `/api/wisdom/{id}` | Wisdom journal |
+| GET | `/api/wisdom/daily` | The line of the day (yours when you have one, else a classic) |
+| GET/POST | `/api/shield` | Weekly streak shield status / cover one missed day from the last 7 |
+| GET/PUT | `/api/prefs` | Time zone, reminder, flower theme |
+| GET/POST/DELETE | `/api/tokens` | Personal access tokens (browser session only; the token is shown once, only its hash is stored) |
+| POST | `/api/mcp` | MCP (JSON-RPC over HTTP), `Authorization: Bearer sk_sankalp_…` |
+
 Dates are the user's local calendar dates (`YYYY-MM-DD`), as chosen by the browser.
 
 ## Bringing over data from the first version
 
 The first version of this app kept data inside a Claude artifact. Its backup format is the same one this backend uses: in the old app open **Progress → Restore from backup → Copy backup**, then in this app open the same panel, paste it and press **Restore**.
+
+
+## Use it from Claude and other AI tools (MCP)
+
+1. In the app open **More → AI tools**, create a token and copy it (it is shown once).
+2. Add the server. For Claude Code:
+
+   ```bash
+   claude mcp add --transport http sankalp https://YOUR-APP/api/mcp \
+     --header "Authorization: Bearer sk_sankalp_..."
+   ```
+
+   Any MCP client that supports remote HTTP servers with a custom `Authorization` header works the same way. Claude.ai's custom connector screen asks for OAuth, which this server does not implement yet, so use Claude Code, Claude Desktop (via a remote-server bridge) or another header-capable client for now.
+3. Tools: `get_today`, `get_progress`, `get_summary`, `get_monthly_recap`, `log_checkin`, `add_expense`, `list_expenses`, `write_diary`, `add_wisdom`, `list_wisdom`.
+
+A token can read and write all of your data. Delete it in the app to revoke it.
+
+## Notes on the extras
+
+- **Reminders** use the browser's notifications and an in-app banner. They fire while the app is open or installed and running in the background; there is no server push yet.
+- **Voice** uses the browser's built-in speech recognition (Chrome, Edge and Safari support it; Firefox does not). Where it is missing, use your keyboard's microphone or paste from a dictation app.
+- **Streak shield**: one per ISO week, covers one missed day in the last 7 days, and counts toward the overall streak (not the per-sankalp streaks).
+- On Vercel the AI daily limit is counted per serverless instance, so treat it as a guard, not a quota.

@@ -17,7 +17,7 @@ import uuid
 def get_pref(db: Session, user_id: int) -> UserPref:
     p = db.get(UserPref, user_id)
     if p is None:
-        p = UserPref(user_id=user_id, tz="UTC", reminder_enabled=False, reminder_time="21:00", season_theme="auto")
+        p = UserPref(user_id=user_id, tz="UTC", reminder_enabled=False, reminder_time="21:00", season_theme="classic")
         db.add(p)
         db.commit()
     return p

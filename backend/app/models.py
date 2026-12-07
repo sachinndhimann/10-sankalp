@@ -105,7 +105,7 @@ class UserPref(Base):
     tz: Mapped[str] = mapped_column(String(64), default="UTC")
     reminder_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     reminder_time: Mapped[str] = mapped_column(String(5), default="21:00")
-    season_theme: Mapped[str] = mapped_column(String(12), default="auto")  # auto | classic | spring | summer | monsoon | autumn | winter
+    season_theme: Mapped[str] = mapped_column(String(12), default="classic")  # classic (default) | auto (by season) | spring | summer | monsoon | autumn | winter
 
 
 class Reflection(Base):

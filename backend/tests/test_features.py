@@ -182,3 +182,21 @@ def test_prefs(user_client):
     assert r["tz"] == "Asia/Kolkata" and r["reminder_time"] == "20:30" and r["season_theme"] == "monsoon"
     assert user_client.put("/api/prefs", json={"tz": "Mars/Base"}).status_code == 422
     assert user_client.put("/api/prefs", json={"reminder_time": "25:00"}).status_code == 422
+
+
+def test_llm_parse_is_validated(user_client, monkeypatch):
+    from app import llm
+    reply = '''Sure: {"checkins":[{"sankalp_id":"s4","qty":20,"note":"Gita"},{"sankalp_id":"s99"},{"sankalp_id":"s1"}],
+      "expenses":[{"amount":-5},{"amount":60,"category":"Snacks","note":"chai"}],"diary":"Calm.","wisdom":[{"text":"Be steady"}],"food_cut":"sugar"}'''
+    monkeypatch.setattr(llm, "complete", lambda *a, **k: reply)
+    p = user_client.post("/api/voice/parse", json={"text": "anything", "date": D}).json()
+    assert p["engine"] == "llm"
+    assert [c["sankalp_id"] for c in p["checkins"]] == ["s4"]  # unknown id and s1 dropped
+    assert p["expenses"] == [{"amount": 60.0, "category": "Other", "note": "chai"}]
+    assert p["wisdom"][0]["text"] == "Be steady" and p["food_cut"] == "sugar"
+
+
+def test_llm_garbage_falls_back(user_client, monkeypatch):
+    from app import llm
+    monkeypatch.setattr(llm, "complete", lambda *a, **k: "no json here")
+    assert user_client.post("/api/voice/parse", json={"text": "spent 10 on tea", "date": D}).json()["engine"] == "basic"
