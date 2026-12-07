@@ -10,13 +10,28 @@ def _bool(name: str, default: bool = False) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
+ON_VERCEL = bool(os.getenv("VERCEL"))
+
+
+def _database_url() -> str:
+    url = os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or ""
+    if not url:
+        # Vercel's filesystem is read-only apart from /tmp, which is wiped often: fine for a demo, not for real data.
+        return "sqlite:////tmp/sankalp.db" if ON_VERCEL else f"sqlite:///{BASE_DIR / 'sankalp.db'}"
+    # Hosted Postgres (Neon, Vercel Marketplace, Supabase) hands out postgres:// URLs; SQLAlchemy needs the driver named.
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 @dataclass(frozen=True)
 class Settings:
     google_client_id: str = field(default_factory=lambda: os.getenv("GOOGLE_CLIENT_ID", ""))
     secret_key: str = field(default_factory=lambda: os.getenv("SECRET_KEY", "dev-only-change-me"))
-    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'sankalp.db'}"))
+    database_url: str = field(default_factory=_database_url)
     allow_dev_login: bool = field(default_factory=lambda: _bool("ALLOW_DEV_LOGIN"))
-    cookie_secure: bool = field(default_factory=lambda: _bool("COOKIE_SECURE"))
+    cookie_secure: bool = field(default_factory=lambda: _bool("COOKIE_SECURE", ON_VERCEL))
     session_days: int = field(default_factory=lambda: int(os.getenv("SESSION_DAYS", "30")))
     frontend_dir: Path = field(default_factory=lambda: Path(os.getenv("FRONTEND_DIR", str(BASE_DIR.parent / "frontend"))))
 

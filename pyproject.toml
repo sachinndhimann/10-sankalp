@@ -1,0 +1,20 @@
+[project]
+name = "ten-sankalps"
+version = "1.0.0"
+description = "Ten Sankalps habit app: FastAPI backend and web frontend"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.165.2",
+    "uvicorn[standard]==0.54.0",
+    "SQLAlchemy==2.1.10",
+    "pydantic==2.13.5",
+    "google-auth==2.63.3",
+    "requests==2.34.2",
+    "itsdangerous==2.2.0",
+    "psycopg[binary]==3.3.9",
+]
+
+[tool.vercel]
+# The FastAPI instance Vercel runs. It also serves frontend/ through StaticFiles,
+# which Vercel promotes to its CDN at build time.
+entrypoint = "backend.app.main:app"
