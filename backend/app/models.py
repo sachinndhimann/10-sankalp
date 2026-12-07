@@ -177,3 +177,48 @@ class OAuthGrant(Base):
     refresh_expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PlanRecord(Base):
+    """Who has paid for what. No row means the free plan.
+
+    Access to Pro is decided by `period_end` (monthly/yearly) or by `plan == "lifetime"`, not by Razorpay's status string,
+    so a lapsed or failed payment ends access on its own at the end of the period that was paid for.
+    """
+    __tablename__ = "plans"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    plan: Mapped[str] = mapped_column(String(10), default="free")  # free | monthly | yearly | lifetime
+    status: Mapped[str] = mapped_column(String(20), default="")  # Razorpay's subscription status, for display
+    period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    subscription_id: Mapped[str] = mapped_column(String(64), default="")
+    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class BillingRef(Base):
+    """A Razorpay order or subscription we created for a person, so webhooks can be matched back to them."""
+    __tablename__ = "billing_refs"
+    ref_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))  # order | subscription
+    plan: Mapped[str] = mapped_column(String(10))
+    amount: Mapped[int] = mapped_column(Integer, default=0)  # paise, for orders
+    paid: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class BillingEvent(Base):
+    """Webhook events already handled (Razorpay retries, so every event is applied at most once)."""
+    __tablename__ = "billing_events"
+    event_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    type: Mapped[str] = mapped_column(String(60), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AiUsage(Base):
+    __tablename__ = "ai_usage"
+    __table_args__ = (UniqueConstraint("user_id", "date"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    date: Mapped[str] = mapped_column(String(10))
+    count: Mapped[int] = mapped_column(Integer, default=0)

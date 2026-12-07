@@ -42,7 +42,23 @@ class Settings:
     cron_secret: str = field(default_factory=lambda: os.getenv("CRON_SECRET", ""))
     resend_api_key: str = field(default_factory=lambda: os.getenv("RESEND_API_KEY", ""))
     email_from: str = field(default_factory=lambda: os.getenv("EMAIL_FROM", ""))
+    razorpay_key_id: str = field(default_factory=lambda: os.getenv("RAZORPAY_KEY_ID", ""))
+    razorpay_key_secret: str = field(default_factory=lambda: os.getenv("RAZORPAY_KEY_SECRET", ""))
+    razorpay_webhook_secret: str = field(default_factory=lambda: os.getenv("RAZORPAY_WEBHOOK_SECRET", ""))
+    razorpay_plan_monthly: str = field(default_factory=lambda: os.getenv("RAZORPAY_PLAN_MONTHLY", ""))
+    razorpay_plan_yearly: str = field(default_factory=lambda: os.getenv("RAZORPAY_PLAN_YEARLY", ""))
+    price_monthly: int = field(default_factory=lambda: int(os.getenv("PRICE_MONTHLY", "149")))
+    price_yearly: int = field(default_factory=lambda: int(os.getenv("PRICE_YEARLY", "999")))
+    price_lifetime: int = field(default_factory=lambda: int(os.getenv("PRICE_LIFETIME", "2999")))
+    free_ai_daily: int = field(default_factory=lambda: int(os.getenv("FREE_AI_DAILY", "3")))
+    pro_emails: str = field(default_factory=lambda: os.getenv("PRO_EMAILS", ""))
     frontend_dir: Path = field(default_factory=lambda: Path(os.getenv("FRONTEND_DIR", str(BASE_DIR.parent / "frontend"))))
+
+
+    @property
+    def billing_on(self) -> bool:
+        """Plans are only enforced once Razorpay is fully configured; until then everyone has everything."""
+        return bool(self.razorpay_key_id and self.razorpay_key_secret and self.razorpay_webhook_secret)
 
 
 settings = Settings()

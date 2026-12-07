@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import auth, services
+from .. import auth, entitlements, services
 from ..db import get_db
 from ..models import Expense, User, WisdomLine
 from ..sankalps import EXPENSE_CATEGORIES, SANKALP_IDS, SANKALPS
@@ -153,8 +153,13 @@ def handle(msg: dict, db: Session, user: User) -> dict | None:
 def mcp_user(request: Request, db: Session = Depends(get_db)) -> User:
     """Like token_user, but a 401 tells OAuth-capable clients where to start (RFC 9728)."""
     try:
-        return auth.token_user(request, db)
+        user = auth.token_user(request, db)
+        if not entitlements.has_pro(db, user):
+            raise HTTPException(402, "AI tools need Ten Sankalps Pro. Upgrade in the app, then try again.")
+        return user
     except HTTPException as exc:
+        if exc.status_code == 402:
+            raise
         from .oauth import base_url
         exc.headers = {"WWW-Authenticate": f'Bearer resource_metadata="{base_url(request)}/.well-known/oauth-protected-resource"'}
         raise

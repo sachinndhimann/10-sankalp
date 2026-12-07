@@ -78,6 +78,11 @@ The app uses [Google Identity Services](https://developers.google.com/identity/g
 | `CRON_SECRET` | (empty) | Protects `/api/cron/reminders`. Same value as the GitHub Actions secret. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | (empty) | Optional email fallback for reminders (via Resend). |
 | `PUBLIC_URL` | derived | Public address, only needed behind a custom proxy (used in OAuth links). |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | (empty) | Turns on paid plans. Until all three are set, nothing is gated. |
+| `RAZORPAY_PLAN_MONTHLY`, `RAZORPAY_PLAN_YEARLY` | (empty) | Plan ids from `python -m scripts.razorpay_setup`. |
+| `PRICE_MONTHLY`, `PRICE_YEARLY`, `PRICE_LIFETIME` | `149`, `999`, `2999` | Rupees, shown in the app (monthly and yearly must match the Razorpay plans). |
+| `FREE_AI_DAILY` | `3` | AI readings per day on the free plan. |
+| `PRO_EMAILS` | (empty) | Comma-separated emails that always have Pro (you, testers, friends). |
 | `FRONTEND_DIR` | `../frontend` | Where the static frontend lives. |
 
 Tables are created on startup, and new tables are added to an existing database automatically. Existing tables are never altered: there are no migrations yet, so add Alembic before changing a table that holds real data.
@@ -165,6 +170,10 @@ Added in 1.1 (all need sign-in; the MCP endpoint needs a bearer token):
 | GET | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server` | OAuth discovery for MCP clients |
 | POST | `/api/oauth/register`, GET/POST `/api/oauth/authorize`, POST `/api/oauth/token` | Dynamic registration, consent page, token exchange |
 | GET/DELETE | `/api/oauth/grants` | Connected apps |
+| GET | `/api/billing/status` | Plan, Pro or not, prices, today's AI allowance |
+| POST | `/api/billing/checkout`, `/api/billing/verify`, `/api/billing/cancel` | Start a payment, confirm it by signature, stop renewing |
+| POST | `/api/billing/webhook` | Razorpay events (HMAC-verified, each applied once) |
+| GET | `/api/export.csv` | Everything as CSV (Pro) |
 | POST | `/api/mcp` | MCP (JSON-RPC over HTTP), `Authorization: Bearer sk_sankalp_…` |
 
 Dates are the user's local calendar dates (`YYYY-MM-DD`), as chosen by the browser.
@@ -173,6 +182,23 @@ Dates are the user's local calendar dates (`YYYY-MM-DD`), as chosen by the brows
 
 The first version of this app kept data inside a Claude artifact. Its backup format is the same one this backend uses: in the old app open **Progress → Restore from backup → Copy backup**, then in this app open the same panel, paste it and press **Restore**.
 
+
+## Free and Pro
+
+Everything is free until Razorpay is configured (see [docs/DEPLOY.md](docs/DEPLOY.md)); then plans are enforced.
+
+| | Free | Pro |
+|---|---|---|
+| Ten sankalps, flower, streaks, diary, expenses, notes, progress, English/Hindi | yes | yes |
+| Wisdom journal, monthly recap, streak shield, JSON backup and restore | yes | yes |
+| Voice log | a few AI readings a day (`FREE_AI_DAILY`), then simple rules | AI all day |
+| Reflections | built-in summary | AI reflections |
+| Year-in-review share card | no | yes |
+| Push and email reminders (the in-app reminder stays free) | no | yes |
+| CSV export | no | yes |
+| Claude / MCP connector and tokens | no | yes |
+
+Pro is sold as monthly or yearly subscriptions (Razorpay Subscriptions, UPI AutoPay or card) and a one-time lifetime unlock (Razorpay Orders). Access follows the period that was paid for: if a renewal fails or a subscription is cancelled, Pro simply ends when the paid period does. A refund of the lifetime payment removes it. Photos are not part of the app yet, so nothing is gated on them.
 
 ## Use it from Claude and other AI tools (MCP)
 

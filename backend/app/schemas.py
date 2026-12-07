@@ -115,6 +115,7 @@ class VoiceProposal(BaseModel):
     food_add: str = Field(default="", max_length=300)
     food_cut: str = Field(default="", max_length=300)
     engine: str = "basic"  # llm | basic (set by the server; ignored on commit)
+    notice: str = ""  # "ai_limit" when the free daily AI allowance is used up (set by the server; ignored on commit)
 
 
 class PrefsIn(BaseModel):

@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import auth, mailer, services, webpush
+from .. import auth, entitlements, mailer, services, webpush
 from ..config import settings
 from ..db import get_db
 from ..models import Checkin, PushSubscription, ReminderLog, User, UserPref
@@ -35,7 +35,7 @@ def push_config(user: User = Depends(auth.cookie_user)):
 
 
 @router.post("/push/subscribe", status_code=201)
-def subscribe(body: SubscriptionIn, user: User = Depends(auth.cookie_user), db: Session = Depends(get_db)):
+def subscribe(body: SubscriptionIn, user: User = Depends(entitlements.require_pro("push_reminders", cookie_only=True)), db: Session = Depends(get_db)):
     if not webpush.configured():
         raise HTTPException(503, "Push is not set up on this server (VAPID keys)")
     sub = db.scalar(select(PushSubscription).where(PushSubscription.endpoint == body.endpoint))
@@ -73,7 +73,7 @@ def push_to_user(db: Session, user_id: int, payload: dict) -> int:
 
 
 @router.post("/push/test")
-def push_test(user: User = Depends(auth.cookie_user), db: Session = Depends(get_db)):
+def push_test(user: User = Depends(entitlements.require_pro("push_reminders", cookie_only=True)), db: Session = Depends(get_db)):
     if not webpush.configured():
         raise HTTPException(503, "Push is not set up on this server (VAPID keys)")
     n = push_to_user(db, user.id, {"title": TITLE, "body": "This is a test reminder.", "url": "./"})
@@ -106,6 +106,9 @@ def run_reminders(db: Session, now_utc: datetime | None = None) -> dict:
             out["skipped"] += 1
             continue
         user = db.get(User, pref.user_id)
+        if user is None or not entitlements.has_pro(db, user):
+            out["skipped"] += 1  # reminders by push or email are a Pro feature
+            continue
         channel = None
         if webpush.configured() and push_to_user(db, pref.user_id, {"title": TITLE, "body": BODY, "url": "./"}):
             channel = "push"
