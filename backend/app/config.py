@@ -36,6 +36,12 @@ class Settings:
     anthropic_api_key: str = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
     llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "claude-haiku-5-5"))
     llm_daily_limit: int = field(default_factory=lambda: int(os.getenv("LLM_DAILY_LIMIT", "60")))
+    public_url: str = field(default_factory=lambda: os.getenv("PUBLIC_URL", "").rstrip("/"))
+    vapid_private_key: str = field(default_factory=lambda: os.getenv("VAPID_PRIVATE_KEY", ""))
+    vapid_subject: str = field(default_factory=lambda: os.getenv("VAPID_SUBJECT", ""))
+    cron_secret: str = field(default_factory=lambda: os.getenv("CRON_SECRET", ""))
+    resend_api_key: str = field(default_factory=lambda: os.getenv("RESEND_API_KEY", ""))
+    email_from: str = field(default_factory=lambda: os.getenv("EMAIL_FROM", ""))
     frontend_dir: Path = field(default_factory=lambda: Path(os.getenv("FRONTEND_DIR", str(BASE_DIR.parent / "frontend"))))
 
 

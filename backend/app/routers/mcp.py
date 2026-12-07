@@ -6,7 +6,7 @@ Stateless "streamable HTTP" transport: JSON-RPC 2.0 over POST /api/mcp, authenti
 import json
 from datetime import date as Date, timedelta
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -150,8 +150,18 @@ def handle(msg: dict, db: Session, user: User) -> dict | None:
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"Method not found: {method}"}}
 
 
+def mcp_user(request: Request, db: Session = Depends(get_db)) -> User:
+    """Like token_user, but a 401 tells OAuth-capable clients where to start (RFC 9728)."""
+    try:
+        return auth.token_user(request, db)
+    except HTTPException as exc:
+        from .oauth import base_url
+        exc.headers = {"WWW-Authenticate": f'Bearer resource_metadata="{base_url(request)}/.well-known/oauth-protected-resource"'}
+        raise
+
+
 @router.post("/mcp")
-async def mcp(request: Request, user: User = Depends(auth.token_user), db: Session = Depends(get_db)):
+async def mcp(request: Request, user: User = Depends(mcp_user), db: Session = Depends(get_db)):
     try:
         payload = await request.json()
     except ValueError:

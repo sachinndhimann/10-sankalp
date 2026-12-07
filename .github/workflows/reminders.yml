@@ -1,0 +1,19 @@
+# Sends the evening reminders. Every 10 minutes this calls the app, which decides who is due (their own time zone and reminder time).
+# Needs two repository secrets: APP_URL (https://your-app.vercel.app) and CRON_SECRET (the same value as on Vercel).
+# Until both are set it does nothing. GitHub pauses scheduled workflows after 60 days without repository activity.
+name: reminders
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the reminder endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then echo "APP_URL or CRON_SECRET is not set; skipping."; exit 0; fi
+          curl -fsS --retry 2 --max-time 60 -X POST -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/cron/reminders"
