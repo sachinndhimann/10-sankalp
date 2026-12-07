@@ -7,3 +7,5 @@ requests==2.34.2
 itsdangerous==2.2.0
 psycopg[binary]==3.3.9
 tzdata
+cryptography>=44
+python-multipart>=0.0.20

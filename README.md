@@ -74,11 +74,18 @@ The app uses [Google Identity Services](https://developers.google.com/identity/g
 | `ANTHROPIC_API_KEY` | (empty) | Turns on the AI for voice parsing and reflections. Without it, simple built-in rules are used and everything still works. |
 | `LLM_MODEL` | `claude-haiku-5-5` | Which Claude model to call. |
 | `LLM_DAILY_LIMIT` | `60` | AI calls per user per day (counted per server process, a soft guard against runaway cost). |
+| `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | (empty) | Web Push reminders. Generate with `python -m scripts.gen_vapid`. |
+| `CRON_SECRET` | (empty) | Protects `/api/cron/reminders`. Same value as the GitHub Actions secret. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | (empty) | Optional email fallback for reminders (via Resend). |
+| `PUBLIC_URL` | derived | Public address, only needed behind a custom proxy (used in OAuth links). |
 | `FRONTEND_DIR` | `../frontend` | Where the static frontend lives. |
 
 Tables are created on startup, and new tables are added to an existing database automatically. Existing tables are never altered: there are no migrations yet, so add Alembic before changing a table that holds real data.
 
 ## Deploy to Vercel
+
+Step-by-step checklist (database, Google, env vars, reminders, Claude.ai): [docs/DEPLOY.md](docs/DEPLOY.md).
+
 
 The repo deploys as one Vercel project with two [services](https://vercel.com/docs/services), set up in `vercel.json`:
 
@@ -152,6 +159,12 @@ Added in 1.1 (all need sign-in; the MCP endpoint needs a bearer token):
 | GET/POST | `/api/shield` | Weekly streak shield status / cover one missed day from the last 7 |
 | GET/PUT | `/api/prefs` | Time zone, reminder, flower theme |
 | GET/POST/DELETE | `/api/tokens` | Personal access tokens (browser session only; the token is shown once, only its hash is stored) |
+| GET | `/api/status` | Yes/no view of what is configured (no secrets) |
+| GET/POST/DELETE | `/api/push/config`, `/api/push/subscribe`, `/api/push/unsubscribe`, `/api/push/test` | Web Push devices |
+| POST | `/api/cron/reminders` | The reminder job (bearer `CRON_SECRET`) |
+| GET | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server` | OAuth discovery for MCP clients |
+| POST | `/api/oauth/register`, GET/POST `/api/oauth/authorize`, POST `/api/oauth/token` | Dynamic registration, consent page, token exchange |
+| GET/DELETE | `/api/oauth/grants` | Connected apps |
 | POST | `/api/mcp` | MCP (JSON-RPC over HTTP), `Authorization: Bearer sk_sankalp_…` |
 
 Dates are the user's local calendar dates (`YYYY-MM-DD`), as chosen by the browser.
@@ -171,14 +184,14 @@ The first version of this app kept data inside a Claude artifact. Its backup for
      --header "Authorization: Bearer sk_sankalp_..."
    ```
 
-   Any MCP client that supports remote HTTP servers with a custom `Authorization` header works the same way. Claude.ai's custom connector screen asks for OAuth, which this server does not implement yet, so use Claude Code, Claude Desktop (via a remote-server bridge) or another header-capable client for now.
+   Any MCP client that supports remote HTTP servers with a custom `Authorization` header works the same way. For **Claude.ai**, add a custom connector with the address `https://YOUR-APP/api/mcp` and sign in when asked: the server speaks OAuth 2.1 (discovery, dynamic client registration, authorization code with PKCE, rotating refresh tokens), so no token is needed. Connected apps are listed, and can be disconnected, under More → AI tools.
 3. Tools: `get_today`, `get_progress`, `get_summary`, `get_monthly_recap`, `log_checkin`, `add_expense`, `list_expenses`, `write_diary`, `add_wisdom`, `list_wisdom`.
 
 A token can read and write all of your data. Delete it in the app to revoke it.
 
 ## Notes on the extras
 
-- **Reminders** use the browser's notifications and an in-app banner. They fire while the app is open or installed and running in the background; there is no server push yet.
+- **Reminders** are real Web Push when `VAPID_*` and `CRON_SECRET` are set and a scheduler calls `/api/cron/reminders` (a GitHub Actions workflow is included): they arrive even when the app is closed, once per day, only if nothing is logged yet, within three hours after the chosen time in the person's own time zone. Without push set up they fall back to an in-app banner and browser notifications while the app is open. If email is configured it is the fallback when no push device works. See [docs/DEPLOY.md](docs/DEPLOY.md).
 - **Voice** uses the browser's built-in speech recognition (Chrome, Edge and Safari support it; Firefox does not). Where it is missing, use your keyboard's microphone or paste from a dictation app.
 - **Streak shield**: one per ISO week, covers one missed day in the last 7 days, and counts toward the overall streak (not the per-sankalp streaks).
 - On Vercel the AI daily limit is counted per serverless instance, so treat it as a guard, not a quota.

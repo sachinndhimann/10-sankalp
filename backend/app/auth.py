@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db
-from .models import ApiToken, User
+from .models import ApiToken, OAuthGrant, User
 
 COOKIE = "sankalp_session"
 _serializer = URLSafeTimedSerializer(settings.secret_key, salt="sankalp-session")
@@ -53,6 +53,8 @@ def upsert_user(db: Session, sub: str, email: str, name: str, picture: str) -> U
 
 
 def set_session(response: Response, user: User) -> None:
+    if settings.secret_key == "dev-only-change-me" and not settings.allow_dev_login:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "SECRET_KEY is not set on the server")
     response.set_cookie(
         COOKIE,
         _serializer.dumps({"uid": user.id}),
@@ -91,18 +93,29 @@ def new_token() -> str:
     return "sk_sankalp_" + secrets.token_urlsafe(32)
 
 
+def as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)  # SQLite hands back naive datetimes
+
+
 def token_user(request: Request, db: Session = Depends(get_db)) -> User:
-    """Signed in with a personal access token: `Authorization: Bearer sk_sankalp_...`."""
+    """Signed in with a bearer token: a personal access token from the app, or an OAuth access token issued to an app like Claude."""
     header = request.headers.get("authorization", "")
+    fail = HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or missing bearer token", headers={"WWW-Authenticate": "Bearer"})
     if not header.lower().startswith("bearer "):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing bearer token", headers={"WWW-Authenticate": "Bearer"})
-    row = db.scalar(select(ApiToken).where(ApiToken.token_hash == hash_token(header[7:].strip())))
-    if row is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token", headers={"WWW-Authenticate": "Bearer"})
-    user = db.get(User, row.user_id)
+        raise fail
+    h = hash_token(header[7:].strip())
+    now = datetime.now(timezone.utc)
+    row = db.scalar(select(ApiToken).where(ApiToken.token_hash == h))
+    if row is not None:
+        user_id, row.last_used_at = row.user_id, now
+    else:
+        grant = db.scalar(select(OAuthGrant).where(OAuthGrant.access_hash == h))
+        if grant is None or as_utc(grant.access_expires) < now:
+            raise fail
+        user_id, grant.last_used_at = grant.user_id, now
+    user = db.get(User, user_id)
     if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token", headers={"WWW-Authenticate": "Bearer"})
-    row.last_used_at = datetime.now(timezone.utc)
+        raise fail
     db.commit()
     return user
 
