@@ -40,7 +40,7 @@ set -a && source .env && set +a
 uvicorn app.main:app --reload --port 8000
 ```
 
-Open http://localhost:8000. The API docs are at http://localhost:8000/docs.
+Open http://localhost:8000. The API docs are at http://localhost:8000/api/docs.
 
 To try it before setting up Google, start it with `ALLOW_DEV_LOGIN=1`: the sign-in screen then also shows an email-only developer form. Keep it off anywhere real.
 
@@ -70,14 +70,21 @@ Tables are created on startup. There are no migrations yet; add Alembic before c
 
 ## Deploy to Vercel
 
-The repo is ready for Vercel's Python runtime: `pyproject.toml` points Vercel at the FastAPI app (`backend/app/main.py`), which also serves the frontend, and `vercel.json` sets the function's time limit and stops API responses being cached.
+The repo deploys as one Vercel project with two [services](https://vercel.com/docs/services), set up in `vercel.json`:
 
-1. In Vercel, **Add New → Project** and import `sachinndhimann/10-sankalp`. Leave the framework and root directory as detected.
+| Service | Folder | Public path | What it is |
+|---|---|---|---|
+| `api` | `backend/` | `/api/*` | The FastAPI app (`app.main:app`), including `/api/docs` |
+| `web` | `frontend/` | everything else | The static web app |
+
+Both share one domain, so the browser calls `/api/...` on the same origin and the sign-in cookie just works. Neither service calls the other server-side, so there are no service bindings.
+
+1. In Vercel, **Add New → Project** and import `sachinndhimann/10-sankalp`. Vercel reads the services from `vercel.json`.
 2. Add a Postgres database: **Storage → Marketplace → Neon** (or any Postgres) and connect it to the project. It sets `DATABASE_URL` for you. Vercel's own disk is temporary, so without a database your data would vanish.
 3. Under **Settings → Environment Variables** add `GOOGLE_CLIENT_ID` and `SECRET_KEY` (a long random string). `COOKIE_SECURE` turns on by itself on Vercel.
 4. Deploy, then add your Vercel address (for example `https://10-sankalp.vercel.app`) to **Authorized JavaScript origins** on your Google OAuth client.
 
-Or from your machine: `npm i -g vercel`, then `vercel` in the repo root, and `vercel --prod` when it looks right.
+To run both services the way Vercel does: `npm i -g vercel`, then `vercel dev` in the repo root. Plain `uvicorn` (above) still serves everything from one process.
 
 ## Run with Docker
 
