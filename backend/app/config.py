@@ -33,6 +33,9 @@ class Settings:
     allow_dev_login: bool = field(default_factory=lambda: _bool("ALLOW_DEV_LOGIN"))
     cookie_secure: bool = field(default_factory=lambda: _bool("COOKIE_SECURE", ON_VERCEL))
     session_days: int = field(default_factory=lambda: int(os.getenv("SESSION_DAYS", "30")))
+    anthropic_api_key: str = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
+    llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "claude-haiku-5-5"))
+    llm_daily_limit: int = field(default_factory=lambda: int(os.getenv("LLM_DAILY_LIMIT", "60")))
     frontend_dir: Path = field(default_factory=lambda: Path(os.getenv("FRONTEND_DIR", str(BASE_DIR.parent / "frontend"))))
 
 

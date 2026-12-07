@@ -4,6 +4,10 @@ The browser signs in with Google Identity Services and sends us the ID token
 (a JWT signed by Google). We verify it against GOOGLE_CLIENT_ID, find or create
 the user, and set an HttpOnly session cookie signed with SECRET_KEY.
 """
+import hashlib
+import secrets
+from datetime import datetime, timezone
+
 from fastapi import Depends, HTTPException, Request, Response, status
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy import select
@@ -11,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db
-from .models import User
+from .models import ApiToken, User
 
 COOKIE = "sankalp_session"
 _serializer = URLSafeTimedSerializer(settings.secret_key, salt="sankalp-session")
@@ -64,7 +68,8 @@ def clear_session(response: Response) -> None:
     response.delete_cookie(COOKIE, path="/")
 
 
-def current_user(request: Request, db: Session = Depends(get_db)) -> User:
+def cookie_user(request: Request, db: Session = Depends(get_db)) -> User:
+    """Signed in with the browser session cookie only (used for account settings such as API tokens)."""
     token = request.cookies.get(COOKIE)
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
@@ -76,3 +81,34 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
     return user
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def new_token() -> str:
+    return "sk_sankalp_" + secrets.token_urlsafe(32)
+
+
+def token_user(request: Request, db: Session = Depends(get_db)) -> User:
+    """Signed in with a personal access token: `Authorization: Bearer sk_sankalp_...`."""
+    header = request.headers.get("authorization", "")
+    if not header.lower().startswith("bearer "):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing bearer token", headers={"WWW-Authenticate": "Bearer"})
+    row = db.scalar(select(ApiToken).where(ApiToken.token_hash == hash_token(header[7:].strip())))
+    if row is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token", headers={"WWW-Authenticate": "Bearer"})
+    user = db.get(User, row.user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token", headers={"WWW-Authenticate": "Bearer"})
+    row.last_used_at = datetime.now(timezone.utc)
+    db.commit()
+    return user
+
+
+def current_user(request: Request, db: Session = Depends(get_db)) -> User:
+    """The signed-in user: a bearer token if one is sent, otherwise the session cookie."""
+    if request.headers.get("authorization", "").lower().startswith("bearer "):
+        return token_user(request, db)
+    return cookie_user(request, db)
