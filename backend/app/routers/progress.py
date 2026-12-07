@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import current_user
 from ..db import get_db
-from ..models import Checkin, User
+from ..models import Checkin, Shield, User
 from ..sankalps import SANKALP_IDS, SANKALPS
 from ..schemas import DateStr
 
@@ -35,6 +35,7 @@ def progress(end: DateStr = Query(), days: int = Query(30, ge=1, le=366), user: 
         if sid in by_s:
             by_s[sid].add(d)
             any_day.add(d)
+    shields = set(db.scalars(select(Shield.date).where(Shield.user_id == user.id)))
     out, total = [], 0
     for s in SANKALPS:
         done = by_s[s["id"]]
@@ -49,7 +50,8 @@ def progress(end: DateStr = Query(), days: int = Query(30, ge=1, le=366), user: 
         "start": window[0],
         "end": end,
         "percent_kept": round(100 * total / (days * len(SANKALPS))),
-        "any_streak": streak_ending(any_day, end_d),
+        "any_streak": streak_ending(any_day | shields, end_d),
+        "shields": sorted(d for d in shields if d >= window[0]),
         "kept_today": sum(1 for s in out if s["days"][-1]),
         "sankalps": out,
     }

@@ -40,6 +40,7 @@ def upsert_checkin(db: Session, user_id: int, date: str, sid: str, body: Checkin
     if row is None:
         row = Checkin(user_id=user_id, date=date, sankalp_id=sid, done=False, note="")
         db.add(row)
+        db.flush()  # autoflush is off: make the row visible to later lookups in the same request
     if body.done is not None:
         row.done = body.done
     if body.note is not None:

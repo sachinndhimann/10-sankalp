@@ -6,3 +6,4 @@ google-auth==2.63.3
 requests==2.34.2
 itsdangerous==2.2.0
 psycopg[binary]==3.3.9
+tzdata
